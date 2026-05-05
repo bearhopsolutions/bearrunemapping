@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bear Rune Tracking</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #1e1e2e;
+    color: #e8e8f0;
+    font-family: 'Segoe UI', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: #13131f;
+    border-bottom: 1px solid #2a2a3d;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  header h1 {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #f0c040;
+    letter-spacing: 0.05em;
+  }
+  header .sub {
+    font-size: 0.8rem;
+    color: #7070a0;
+    margin-left: auto;
+  }
+  #refresh-btn {
+    background: #3a3a55;
+    color: #e8e8f0;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  #refresh-btn:hover { background: #505070; }
+
+  /* ── Status bar ── */
+  #status {
+    text-align: center;
+    padding: 10px;
+    font-size: 0.85rem;
+    color: #7070a0;
+    background: #191929;
+  }
+
+  /* ── Player tabs ── */
+  #tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 14px 20px 0;
+    background: #191929;
+    border-bottom: 1px solid #2a2a3d;
+  }
+  .tab {
+    padding: 7px 16px;
+    border-radius: 6px 6px 0 0;
+    cursor: pointer;
+    font-size: 0.9rem;
+    background: #2a2a3d;
+    color: #a0a0c0;
+    border: 1px solid transparent;
+    border-bottom: none;
+    transition: background 0.15s;
+  }
+  .tab:hover { background: #3a3a55; color: #e8e8f0; }
+  .tab.active {
+    background: #1e1e2e;
+    color: #f0c040;
+    border-color: #3a3a55;
+    font-weight: 600;
+  }
+  .tab .count {
+    font-size: 0.75rem;
+    background: #3a3a55;
+    border-radius: 10px;
+    padding: 1px 6px;
+    margin-left: 6px;
+    color: #a0a0c0;
+  }
+  .tab.active .count { background: #505070; color: #e0e0f0; }
+
+  /* ── Main content ── */
+  #content {
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+
+  .navigator {
+    width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .rune-num {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #f0c040;
+    margin-bottom: 2px;
+  }
+  .rune-sub {
+    font-size: 0.9rem;
+    color: #7070a0;
+    margin-bottom: 10px;
+  }
+
+  /* ── Map ── */
+  #map-canvas {
+    display: block;
+    width: 400px;
+    height: 400px;
+    cursor: grab;
+    background: #111122;
+    border-radius: 4px;
+  }
+  #map-canvas:active { cursor: grabbing; }
+  .map-hint {
+    font-size: 0.72rem;
+    color: #404060;
+    margin: 3px 0 8px;
+    text-align: center;
+  }
+
+  /* ── Info box ── */
+  .info-box {
+    width: 400px;
+    background: #2a2a3d;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .info-row {
+    padding: 7px 12px;
+    font-size: 0.88rem;
+    color: #aaddff;
+    display: flex;
+    gap: 8px;
+  }
+  .info-row:not(:last-child) { border-bottom: 1px solid #3a3a55; }
+  .info-label { color: #6060a0; min-width: 70px; }
+
+  /* ── Location string ── */
+  .loc-string {
+    width: 400px;
+    background: #252538;
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.85rem;
+    color: #a0d0ff;
+    margin-bottom: 12px;
+    word-break: break-all;
+  }
+
+  /* ── Buttons ── */
+  .btn-row {
+    display: flex;
+    gap: 10px;
+  }
+  .btn {
+    background: #3a3a55;
+    color: #e8e8f0;
+    border: none;
+    padding: 10px 0;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    font-family: 'Segoe UI', sans-serif;
+    transition: background 0.15s;
+  }
+  .btn:hover:not(:disabled) { background: #505070; }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn-prev, .btn-next { width: 140px; }
+  .btn-copy { width: 100px; }
+  .btn-copy.copied { background: #3a7a3a; }
+
+  /* ── Loading / empty states ── */
+  .placeholder {
+    text-align: center;
+    padding: 60px 20px;
+    color: #505070;
+    font-size: 1rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>&#x1F43B; BEAR RUNE TRACKING</h1>
+  <span class="sub" id="last-updated"></span>
+  <button id="refresh-btn" onclick="loadData()">&#x21BB; Refresh</button>
+</header>
+
+<div id="status">Loading...</div>
+
+<div id="tabs"></div>
+
+<div id="content">
+  <div class="placeholder" id="placeholder">Select a player tab above.</div>
+  <div class="navigator" id="nav" style="display:none">
+    <div class="rune-num" id="rune-num">Rune #1</div>
+    <div class="rune-sub" id="rune-sub"></div>
+    <canvas id="map-canvas" width="400" height="400"></canvas>
+    <div class="map-hint">Scroll to zoom &nbsp;·&nbsp; Drag to pan &nbsp;·&nbsp; Double-click to reset</div>
+    <div class="info-box">
+      <div class="info-row"><span class="info-label">Witcher</span><span id="info-witcher">—</span></div>
+      <div class="info-row"><span class="info-label">POI</span><span id="info-poi">—</span></div>
+    </div>
+    <div class="loc-string" id="loc-string"></div>
+    <div class="btn-row">
+      <button class="btn btn-prev" id="btn-prev" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="btn btn-copy" id="btn-copy" onclick="copyLoc()">Copy</button>
+      <button class="btn btn-next" id="btn-next" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Config ──────────────────────────────────────────────────────────────────
+const APPS_SCRIPT_URL = 'PASTE_APPS_SCRIPT_URL_HERE';
+const MAP_IMG_URL     = 'assets/worldmap.jpg';
+const MARKERS_URL     = 'assets/markers.json';
+const MAP_SCALE       = 2;     // worldmap.jpg is at 1/2 scale
+const DISP            = 400;   // canvas display size
+const DEFAULT_HALF    = 240;
+const MIN_HALF        = 120;
+const MAX_HALF        = 1000;
+const ZOOM_FACTOR     = 0.85;
+
+// ── State ───────────────────────────────────────────────────────────────────
+let assignments = {};   // { playerName: [{step,x,y}, ...] }
+let markers     = [];   // [{name, x, y, group}, ...]
+let worldImg    = null;
+
+let activePlayer = null;
+let currentIdx   = 0;
+let viewCx = 0, viewCy = 0, viewHalf = DEFAULT_HALF;
+let dragStart = null, dragView = null;
+
+// ── Init ────────────────────────────────────────────────────────────────────
+async function init() {
+  setStatus('Loading map and markers...');
+  await Promise.all([loadMap(), loadMarkers()]);
+  await loadData();
+}
+
+async function loadMap() {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload  = () => { worldImg = img; resolve(); };
+    img.onerror = () => { worldImg = null; resolve(); };
+    img.src = MAP_IMG_URL + '?v=' + Date.now();
+  });
+}
+
+async function loadMarkers() {
+  try {
+    const r = await fetch(MARKERS_URL + '?v=' + Date.now());
+    markers = await r.json();
+  } catch(e) { markers = []; }
+}
+
+async function loadData() {
+  setStatus('Fetching assignments from Google Sheet...');
+  document.getElementById('tabs').innerHTML = '';
+
+  if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.startsWith('PASTE')) {
+    setStatus('⚠ Apps Script URL not configured — edit APPS_SCRIPT_URL in index.html', '#e08030');
+    renderTabs({});
+    return;
+  }
+
+  try {
+    const r = await fetch(APPS_SCRIPT_URL);
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    assignments = data.assignments || {};
+    const total = Object.values(assignments).reduce((s,a) => s+a.length, 0);
+    const players = Object.keys(assignments).length;
+    setStatus(`Loaded ${total} runes across ${players} players — last updated ${new Date().toLocaleTimeString()}`, '#4caf50');
+    document.getElementById('last-updated').textContent = new Date().toLocaleString();
+    renderTabs(assignments);
+  } catch(e) {
+    setStatus('Failed to load sheet data: ' + e.message, '#e05050');
+    renderTabs({});
+  }
+}
+
+function setStatus(msg, color) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.style.color = color || '#7070a0';
+}
+
+// ── Tabs ────────────────────────────────────────────────────────────────────
+function renderTabs(data) {
+  const container = document.getElementById('tabs');
+  container.innerHTML = '';
+  const players = Object.keys(data).sort();
+  if (!players.length) return;
+
+  players.forEach(name => {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (name === activePlayer ? ' active' : '');
+    tab.innerHTML = name + '<span class="count">' + data[name].length + '</span>';
+    tab.onclick = () => selectPlayer(name);
+    container.appendChild(tab);
+  });
+
+  if (!activePlayer || !data[activePlayer]) {
+    selectPlayer(players[0]);
+  } else {
+    selectPlayer(activePlayer);
+  }
+}
+
+function selectPlayer(name) {
+  activePlayer = name;
+  currentIdx   = 0;
+
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.textContent.startsWith(name));
+  });
+
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('nav').style.display = '';
+  updateDisplay();
+}
+
+// ── Display ──────────────────────────────────────────────────────────────────
+function updateDisplay() {
+  const runes = assignments[activePlayer] || [];
+  if (!runes.length) return;
+
+  const {step, x, y} = runes[currentIdx];
+  const total = runes.length;
+
+  document.getElementById('rune-num').textContent  = 'Rune #' + step;
+  document.getElementById('rune-sub').textContent  =
+    (currentIdx+1) + ' of ' + total + '   |   X: ' + x + '   Y: ' + y;
+  document.getElementById('loc-string').textContent = locStr(x, y);
+
+  document.getElementById('btn-prev').disabled = currentIdx === 0;
+  document.getElementById('btn-next').disabled = currentIdx === total - 1;
+
+  // Witcher / POI
+  const {name: wName, dist: wDist} = findClosest('Witcher', x, y);
+  const {name: pName, dist: pDist} = findClosest('POIs',    x, y);
+  document.getElementById('info-witcher').textContent = wName + '  (' + wDist + ' tiles)';
+  document.getElementById('info-poi').textContent     = pName + '  (' + pDist + ' tiles)';
+
+  // Reset map view to rune
+  viewCx = x; viewCy = y; viewHalf = DEFAULT_HALF;
+  renderMap();
+}
+
+function navigate(dir) {
+  const runes = assignments[activePlayer] || [];
+  const next = currentIdx + dir;
+  if (next < 0 || next >= runes.length) return;
+  currentIdx = next;
+  updateDisplay();
+}
+
+// ── Location string + copy ───────────────────────────────────────────────────
+function locStr(x, y) {
+  return '#uooutlands|location|Treasure Map|' + x + '|' + y + '|5';
+}
+
+function copyLoc() {
+  const runes = assignments[activePlayer] || [];
+  if (!runes.length) return;
+  const {x, y} = runes[currentIdx];
+  navigator.clipboard.writeText(locStr(x, y)).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = locStr(x, y);
+    document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+  });
+  const btn = document.getElementById('btn-copy');
+  btn.textContent = 'Copied!';
+  btn.classList.add('copied');
+  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 700);
+}
+
+// ── Markers / POI ────────────────────────────────────────────────────────────
+function findClosest(group, tx, ty) {
+  let bestName = 'Unknown', bestDist = Infinity;
+  markers.forEach(m => {
+    if (m.group !== group) return;
+    const d = Math.sqrt((m.x-tx)**2 + (m.y-ty)**2);
+    if (d < bestDist) { bestDist = d; bestName = m.name; }
+  });
+  return { name: bestName, dist: Math.round(bestDist) };
+}
+
+// ── Map rendering ────────────────────────────────────────────────────────────
+function renderMap() {
+  const canvas = document.getElementById('map-canvas');
+  const ctx    = canvas.getContext('2d');
+  ctx.clearRect(0, 0, DISP, DISP);
+
+  if (!worldImg) {
+    ctx.fillStyle = '#111122';
+    ctx.fillRect(0, 0, DISP, DISP);
+    ctx.fillStyle = '#505070';
+    ctx.font = '14px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText('Map unavailable', DISP/2, DISP/2);
+    return;
+  }
+
+  const halfPx = viewHalf / MAP_SCALE;
+  const cxPx   = viewCx   / MAP_SCALE;
+  const cyPx   = viewCy   / MAP_SCALE;
+  const iw = worldImg.naturalWidth, ih = worldImg.naturalHeight;
+
+  const x1 = Math.max(0, cxPx - halfPx);
+  const y1 = Math.max(0, cyPx - halfPx);
+  const x2 = Math.min(iw,  cxPx + halfPx);
+  const y2 = Math.min(ih,  cyPx + halfPx);
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(worldImg, x1, y1, x2-x1, y2-y1, 0, 0, DISP, DISP);
+
+  // Crosshair at current rune
+  const runes = assignments[activePlayer] || [];
+  if (!runes.length) return;
+  const {x: rx, y: ry} = runes[currentIdx];
+  const rxPx = rx / MAP_SCALE;
+  const ryPx = ry / MAP_SCALE;
+  const cxd = (rxPx - x1) / (x2 - x1) * DISP;
+  const cyd = (ryPx - y1) / (y2 - y1) * DISP;
+
+  if (cxd >= 0 && cxd < DISP && cyd >= 0 && cyd < DISP) {
+    ctx.strokeStyle = 'rgba(255,60,60,0.95)';
+    ctx.lineWidth = 2;
+    const gap = 5, arm = 16;
+    ctx.beginPath();
+    ctx.moveTo(cxd-arm, cyd); ctx.lineTo(cxd-gap, cyd);
+    ctx.moveTo(cxd+gap, cyd); ctx.lineTo(cxd+arm, cyd);
+    ctx.moveTo(cxd, cyd-arm); ctx.lineTo(cxd, cyd-gap);
+    ctx.moveTo(cxd, cyd+gap); ctx.lineTo(cxd, cyd+arm);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cxd, cyd, 4, 0, Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+// ── Zoom / Pan ────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('map-canvas');
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? ZOOM_FACTOR : (1 / ZOOM_FACTOR);
+  viewHalf = Math.max(MIN_HALF, Math.min(MAX_HALF, Math.round(viewHalf * factor)));
+  renderMap();
+}, { passive: false });
+
+canvas.addEventListener('mousedown', e => {
+  dragStart = { x: e.clientX, y: e.clientY };
+  dragView  = { cx: viewCx, cy: viewCy };
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!dragStart) return;
+  const dx = e.clientX - dragStart.x;
+  const dy = e.clientY - dragStart.y;
+  const tpp = (viewHalf * 2) / DISP;  // tiles per pixel
+  viewCx = dragView.cx - Math.round(dx * tpp);
+  viewCy = dragView.cy - Math.round(dy * tpp);
+  renderMap();
+});
+
+canvas.addEventListener('mouseup',    () => { dragStart = null; });
+canvas.addEventListener('mouseleave', () => { dragStart = null; });
+
+canvas.addEventListener('dblclick', () => {
+  const runes = assignments[activePlayer] || [];
+  if (!runes.length) return;
+  const {x, y} = runes[currentIdx];
+  viewCx = x; viewCy = y; viewHalf = DEFAULT_HALF;
+  renderMap();
+});
+
+// Touch support for mobile
+let lastTouch = null;
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    dragView  = { cx: viewCx, cy: viewCy };
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 1 && dragStart) {
+    const dx = e.touches[0].clientX - dragStart.x;
+    const dy = e.touches[0].clientY - dragStart.y;
+    const tpp = (viewHalf * 2) / DISP;
+    viewCx = dragView.cx - Math.round(dx * tpp);
+    viewCy = dragView.cy - Math.round(dy * tpp);
+    renderMap();
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchend', () => { dragStart = null; });
+
+// ── Start ─────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
