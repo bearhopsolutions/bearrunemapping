@@ -234,7 +234,7 @@
 
 <script>
 // ── Config ──────────────────────────────────────────────────────────────────
-const APPS_SCRIPT_URL = 'PASTE_APPS_SCRIPT_URL_HERE';
+const RUNE_ASSIGNMENTS_URL = 'http://192.168.1.196:5050/rune-assignments';
 const MAP_IMG_URL     = 'assets/worldmap.jpg';
 const MARKERS_URL     = 'assets/markers.json';
 const MAP_SCALE       = 2;     // worldmap.jpg is at 1/2 scale
@@ -281,14 +281,8 @@ async function loadData() {
   setStatus('Fetching assignments from Google Sheet...');
   document.getElementById('tabs').innerHTML = '';
 
-  if (!APPS_SCRIPT_URL || APPS_SCRIPT_URL.startsWith('PASTE')) {
-    setStatus('⚠ Apps Script URL not configured — edit APPS_SCRIPT_URL in index.html', '#e08030');
-    renderTabs({});
-    return;
-  }
-
   try {
-    const r = await fetch(APPS_SCRIPT_URL);
+    const r = await fetch(RUNE_ASSIGNMENTS_URL);
     const data = await r.json();
     if (data.error) throw new Error(data.error);
     assignments = data.assignments || {};
